@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Dual Joysticks Robot</title>
+	<style>
+		body {
+			margin: 0;
+			background: #0a0f1f;
+			font-family: sans-serif;
+			color: #eee;
+			display: flex;
+			justify-content: center;
+			align-items: center;
+			height: 100vh;
+			overflow: hidden;
+			touch-action: none;
+		}
+
+		.joysticks {
+			display: flex;
+			justify-content: space-between;
+			width: 100%;
+			max-width: 1000px;
+			padding: 20px;
+		}
+
+		.joystick {
+			position: relative;
+			width: 220px;
+			height: 220px;
+			border-radius: 50%;
+			background: #1c2e4a;
+			border: 2px solid #3a6ea5;
+			display: flex;
+			justify-content: center;
+			align-items: center;
+			touch-action: none;
+			user-select: none;
+			overflow: hidden;
+			/* evita artefactos visuales */
+		}
+
+		.thumb {
+			position: absolute;
+			width: 90px;
+			height: 90px;
+			border-radius: 50%;
+			background: #3a6ea5;
+			border: 2px solid #5a8fcf;
+			display: flex;
+			justify-content: center;
+			align-items: center;
+			transition: transform 0.1s ease-out;
+			will-change: transform;
+			/* optimiza el movimiento */
+		}
+
+		.hud {
+			position: absolute;
+			top: 10px;
+			left: 50%;
+			transform: translateX(-50%);
+			background: rgba(20, 30, 50, 0.6);
+			border: 1px solid rgba(90, 140, 207, 0.4);
+			padding: 10px 14px;
+			font-size: 18px;
+			border-radius: 10px;
+			text-align: center;
+		}
+	</style>
+</head>
+
+<body>
+	<div class="joysticks">
+		<div class="joystick" id="left">
+			<div class="thumb"></div>
+		</div>
+		<div class="joystick" id="right">
+			<div class="thumb"></div>
+		</div>
+	</div>
+	<div class="hud" id="hud">
+		<div id="values">L: x 0 y 0<br>R: x 0 y 0</div>
+	</div>
+
+	<script>
+		function initJoystick(el, side, onMove) {
+			const thumb = el.querySelector('.thumb');
+			const size = el.offsetWidth;
+			const maxRadius = size * 0.36;
+			let active = false;
+
+			function setThumb(x, y) {
+				thumb.style.transition = active ? 'none' : 'transform 0.1s ease-out';
+				thumb.style.transform = `translate(${x}px, ${y}px)`;
+			}
+
+			function emit(x, y) {
+				const nx = Math.max(-1, Math.min(1, x / maxRadius));
+				const ny = Math.max(-1, Math.min(1, -y / maxRadius));
+				onMove(side, nx.toFixed(2), ny.toFixed(2));
+			}
+
+			function update(e) {
+				const rect = el.getBoundingClientRect();
+				const cx = rect.left + rect.width / 2;
+				const cy = rect.top + rect.height / 2;
+				const x = e.clientX - cx;
+				const y = e.clientY - cy;
+				const dist = Math.hypot(x, y);
+				const angleX = x / (dist || 1);
+				const angleY = y / (dist || 1);
+				const limitedDist = Math.min(dist, maxRadius);
+				const dx = angleX * limitedDist;
+				const dy = angleY * limitedDist;
+				setThumb(dx, dy);
+				emit(dx, dy);
+			}
+
+			el.addEventListener('pointerdown', e => {
+				active = true;
+				el.setPointerCapture(e.pointerId);
+				update(e);
+			});
+			el.addEventListener('pointermove', e => { if (active) update(e); });
+			el.addEventListener('pointerup', () => { active = false; setThumb(0, 0); emit(0, 0); });
+			el.addEventListener('pointercancel', () => { active = false; setThumb(0, 0); emit(0, 0); });
+		}
+
+		const hud = document.getElementById('values');
+		let values = { left: { x: 0, y: 0 }, right: { x: 0, y: 0 } };
+
+		// WebSocket (cambia la URL por la de tu robot)
+		const ws = new WebSocket("ws://192.168.4.1:81");
+
+		function handleMove(side, x, y) {
+			values[side] = { x, y };
+			hud.innerHTML = `L: x ${values.left.x} y ${values.left.y}<br>R: x ${values.right.x} y ${values.right.y}`;
+			if (ws.readyState === WebSocket.OPEN) {
+				ws.send(JSON.stringify(values));
+			}
+		}
+
+		initJoystick(document.getElementById('left'), 'left', handleMove);
+		initJoystick(document.getElementById('right'), 'right', handleMove);
+	</script>
+</body>
+
+</html>
